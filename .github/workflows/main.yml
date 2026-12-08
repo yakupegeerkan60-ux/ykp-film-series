@@ -6,35 +6,46 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Extract zip
-        run: unzip -o YKP-Film-Series-APK-Projesi.zip -d extracted_app
+        run: |
+          unzip -q "YKP-Film-Series-APK-Projesi.zip" -d extracted_app
+          ls -la extracted_app
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: "temurin"
+          java-version: "17"
 
       - name: Install dependencies and Capacitor Android
         run: |
-          cd extracted_app
+          APP_DIR=$(find extracted_app -maxdepth 4 -name "package.json" -not -path "*/node_modules/*" | head -n 1 | xargs dirname)
+          echo "Project directory: $APP_DIR"
+          cd "$APP_DIR"
           npm install
-          npm install @capacitor/android
-          npx cap add android
+          if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+            npm run build
+          fi
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
           npx cap sync android
 
       - name: Build Debug APK
         run: |
-          cd extracted_app/android
+          APP_DIR=$(find extracted_app -maxdepth 4 -name "package.json" -not -path "*/node_modules/*" | head -n 1 | xargs dirname)
+          cd "$APP_DIR/android"
           chmod +x gradlew
           ./gradlew assembleDebug
 
@@ -42,4 +53,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ykp-film-series-apk
-          path: extracted_app/android/app/build/outputs/apk/debug/app-debug.apk
+          path: "**/app/build/outputs/apk/debug/*.apk"
