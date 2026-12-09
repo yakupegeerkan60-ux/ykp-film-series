@@ -13,6 +13,7 @@ jobs:
 
       - name: Extract zip
         run: |
+          rm -rf extracted_app
           mkdir -p extracted_app
           unzip -q "YKP-Film-Series-APK-Projesi.zip" -d extracted_app
           ls -la extracted_app
@@ -28,9 +29,24 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('YKP-Film-Series-APK-Projesi.zip') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Install dependencies and Capacitor Android
         run: |
-          APP_DIR=$(find extracted_app -maxdepth 4 -name "package.json" -not -path "*/node_modules/*" | head -n 1 | xargs dirname)
+          PKG_FILE=$(find extracted_app -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
+          if [ -z "$PKG_FILE" ]; then
+            echo "package.json bulunamadı"
+            exit 1
+          fi
+          APP_DIR=$(dirname "$PKG_FILE")
           echo "Project directory: $APP_DIR"
           cd "$APP_DIR"
           npm install
@@ -43,33 +59,46 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Apply custom logo to Android mipmap folders
+      - name: Apply custom logo to Android mipmap image files
         run: |
-          if [ -f "ykp logo.jpg" ]; then
-            APP_DIR=$(find extracted_app -maxdepth 4 -name "package.json" -not -path "*/node_modules/*" | head -n 1 | xargs dirname)
-            for mipmap_dir in "$APP_DIR/android/app/src/main/res"/mipmap-*; do
-              if [ -d "$mipmap_dir" ]; then
-                for target_img in "$mipmap_dir"/*; do
-                  if [ -f "$target_img" ]; then
-                    cp -f "ykp logo.jpg" "$target_img"
-                    echo "Updated: $target_img"
-                  fi
-                done
-              fi
-            done
-          else
-            echo "ykp logo.jpg not found in repository root"
+          if [ ! -f "ykp logo.jpg" ]; then
+            echo "Uyarı: Depo kökünde 'ykp logo.jpg' bulunamadı."
+            exit 1
           fi
+          PKG_FILE=$(find extracted_app -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
+          APP_DIR=$(dirname "$PKG_FILE")
+          UPDATED_COUNT=0
+          for mipmap_dir in "$APP_DIR/android/app/src/main/res"/mipmap-*; do
+            if [ -d "$mipmap_dir" ]; then
+              for target_img in "$mipmap_dir"/*.png "$mipmap_dir"/*.jpg "$mipmap_dir"/*.jpeg "$mipmap_dir"/*.webp; do
+                if [ -f "$target_img" ]; then
+                  cp -f "ykp logo.jpg" "$target_img"
+                  echo "Güncellendi: $target_img"
+                  UPDATED_COUNT=$((UPDATED_COUNT + 1))
+                fi
+              done
+            fi
+          done
+          echo "Toplam güncellenen simge dosyası: $UPDATED_COUNT"
 
       - name: Build Debug APK
         run: |
-          APP_DIR=$(find extracted_app -maxdepth 4 -name "package.json" -not -path "*/node_modules/*" | head -n 1 | xargs dirname)
+          PKG_FILE=$(find extracted_app -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
+          APP_DIR=$(dirname "$PKG_FILE")
           cd "$APP_DIR/android"
           chmod +x ./gradlew
           ./gradlew assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/apk_output"
+          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "APK dosyası üretilemedi"
+            exit 1
+          fi
+          cp -f "$APK_PATH" "$GITHUB_WORKSPACE/apk_output/app-debug.apk"
+          echo "APK hazır: $GITHUB_WORKSPACE/apk_output/app-debug.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ykp-film-series-apk
-          path: extracted_app/**/android/app/build/outputs/apk/debug/app-debug.apk
+          path: apk_output/app-debug.apk
