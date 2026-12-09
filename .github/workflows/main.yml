@@ -13,6 +13,7 @@ jobs:
 
       - name: Extract zip
         run: |
+          mkdir -p extracted_app
           unzip -q "YKP-Film-Series-APK-Projesi.zip" -d extracted_app
           ls -la extracted_app
 
@@ -42,15 +43,35 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Apply custom logo to Android mipmap folders
+        run: |
+          if [ -f "ykp logo.jpg" ]; then
+            APP_DIR=$(find extracted_app -maxdepth 4 -name "package.json" -not -path "*/node_modules/*" | head -n 1 | xargs dirname)
+            for mipmap_dir in "$APP_DIR/android/app/src/main/res"/mipmap-*; do
+              if [ -d "$mipmap_dir" ]; then
+                for target_img in "$mipmap_dir"/*; do
+                  if [ -f "$target_img" ]; then
+                    cp -f "ykp logo.jpg" "$target_img"
+                  fi
+                done
+                cp -f "ykp logo.jpg" "$mipmap_dir/ic_launcher.jpg"
+                cp -f "ykp logo.jpg" "$mipmap_dir/ic_launcher_round.jpg"
+                cp -f "ykp logo.jpg" "$mipmap_dir/ic_launcher_foreground.jpg"
+              fi
+            done
+          else
+            echo "ykp logo.jpg not found in repository root"
+          fi
+
       - name: Build Debug APK
         run: |
           APP_DIR=$(find extracted_app -maxdepth 4 -name "package.json" -not -path "*/node_modules/*" | head -n 1 | xargs dirname)
           cd "$APP_DIR/android"
-          chmod +x gradlew
+          chmod +x ./gradlew
           ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ykp-film-series-apk
-          path: "**/app/build/outputs/apk/debug/*.apk"
+          path: extracted_app/**/android/app/build/outputs/apk/debug/app-debug.apk
