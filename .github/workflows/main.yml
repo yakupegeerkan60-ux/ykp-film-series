@@ -52,11 +52,9 @@ jobs:
                 for target_img in "$mipmap_dir"/*; do
                   if [ -f "$target_img" ]; then
                     cp -f "ykp logo.jpg" "$target_img"
+                    echo "Updated: $target_img"
                   fi
                 done
-                cp -f "ykp logo.jpg" "$mipmap_dir/ic_launcher.jpg"
-                cp -f "ykp logo.jpg" "$mipmap_dir/ic_launcher_round.jpg"
-                cp -f "ykp logo.jpg" "$mipmap_dir/ic_launcher_foreground.jpg"
               fi
             done
           else
